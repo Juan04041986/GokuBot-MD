@@ -5,12 +5,13 @@ return conn.sendMessage(m.chat, { text: `📍  Los comandos de *[ descargas ]* e
 }
 
 if (!text) return conn.sendMessage(m.chat, { text: `ᗢ Proporcione un enlace de Spotify.\n\n\t⚶ Por ejemplo:\n*${usedPrefix + command}* https://open.spotify.com/xxx` }, { quoted: m })
+if (!/^(https?:\/\/)?(www\.)?(open\.spotify\.com)\//i.test(text)) return conn.sendMessage(m.chat, { text: `El enlace ingresado no es valido.` }, { quoted: m })
 try {
 await m.react("⏰")
-const res = await fetch(`https://api.delirius.store/download/spotifydl?url=${text}`)
+const res = await fetch(`https://api.delirius.online/download/spotifydl?url=${encodeURIComponent(text)}`)
 const json = await res.json()
 const toru = json.data
-if (!/^(https?:\/\/)?(www\.)?(open\.spotify\.com)\//i.test(text)) return conn.sendMessage(m.chat, { text: `El enlace ingresado no es valido.` }, { quoted: m })
+if (!toru || !toru.download) throw new Error('No se pudo obtener el audio de Spotify.')
 
 let mensaje = `· ┄ · ⊸ 𔓕 *Spotify  :  Download*
 
