@@ -163,10 +163,13 @@ const sendAsDoc = mb > MAX_FILE_SIZE_MB
 
 const caption = `${botname}\n> ${textbot}`
 
+const audioRes = await axios.get(downloadData.link, { responseType: 'arraybuffer', timeout: 60000 })
+const audioBuffer = Buffer.from(audioRes.data)
+
 if (sendAsDoc) {
-await conn.sendMessage(m.chat, { document: { url: downloadData.link }, fileName: `${downloadData.title} - ${downloadData.artist}.mp3`, mimetype: 'audio/mpeg', caption }, { quoted: m })
+await conn.sendMessage(m.chat, { document: audioBuffer, fileName: `${downloadData.title} - ${downloadData.artist}.mp3`, mimetype: 'audio/mpeg', caption }, { quoted: m })
 } else {
-await conn.sendMessage(m.chat, { audio: { url: downloadData.link }, fileName: `${downloadData.title} - ${downloadData.artist}.mp3`, mimetype: 'audio/mpeg', ptt: false, caption }, { quoted: m })
+await conn.sendMessage(m.chat, { audio: audioBuffer, fileName: `${downloadData.title} - ${downloadData.artist}.mp3`, mimetype: 'audio/mpeg', ptt: false, caption }, { quoted: m })
 }
 
 await m.react('✅')
