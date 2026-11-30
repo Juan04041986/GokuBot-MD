@@ -39,7 +39,7 @@ return `${minutes}:${secs.toString().padStart(2, '0')}`
 
 async function searchSpotify(query) {
 try {
-const api = `https://api.delirius.store/search/spotify?q=${encodeURIComponent(query)}&limit=10`
+const api = `https://api.delirius.online/search/spotify?q=${encodeURIComponent(query)}&limit=10`
 const res = await fetch(api)
 const data = await res.json()
 
@@ -55,7 +55,7 @@ return []
 
 async function downloadSpotify(url) {
 try {
-const api = `https://api.delirius.store/download/spotifydl?url=${encodeURIComponent(url)}`
+const api = `https://api.delirius.online/download/spotifydl?url=${encodeURIComponent(url)}`
 const res = await fetch(api)
 const data = await res.json()
 
