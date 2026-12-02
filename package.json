@@ -22,7 +22,7 @@
 },
 "homepage": "https://github.com/ByJuan1986/GokuBot-MD#readme",
   "dependencies": {
-    "@whiskeysockets/baileys": "git@github.com:Andresv27728/baileys-beta.git",
+    "@whiskeysockets/baileys": "npm:wileys",
     "@adiwajshing/keyed-db": "^0.2.4",
     "@bochilteam/scraper": "^4.2.4",
     "@bochilteam/scraper-sosmed": "^1.0.5",
