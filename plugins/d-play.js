@@ -233,13 +233,15 @@ const handler = async (m, { text, conn, command, usedPrefix }) => {
         if (foto) await responder({ image: foto, caption: ficha });
         else await responder({ text: ficha });
 
-        return responder({
+        await responder({
             audio: buf,
             mimetype: ext === '.webm' ? 'audio/webm' : (ext === '.mp3' ? 'audio/mpeg' : 'audio/mp4'),
             fileName: titulo.replace(/[\\/:*?"<>|]/g, '').slice(0, 70) + ext,
             ptt: false
         });
+        await m.react('✅');
     } catch (e) {
+        await m.react('❌');
         return responder({ text: caja('NO PUDE', [
             '› ' + (e?.message || 'algo salió mal'),
             '> Probá con otro link ♡'
