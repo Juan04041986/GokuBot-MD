@@ -1,134 +1,252 @@
-import axios from 'axios'
-import yts from 'yt-search'
+/**
+ * prueba — .play con respaldos
+ * Autor: Gus · Licencia MIT
+ * Adaptado a estructura Goku Bot
+ */
 
-const MAX_BYTES = 400 * 1024 * 1024
-const MIN_BYTES = 20 * 1024
-const DOC_BYTES = 16 * 1024 * 1024
-const TIMEOUT_DESCARGA = 120000
+const caja = (titulo, lineas, pie = 'GokuBot-MD') =>
+    '╭┈──◯◝ ⬢ *' + titulo + '*\n' +
+    lineas.filter(Boolean).map((l) => (l.startsWith('>') ? l : '┆ ❀ ' + l)).join('\n') + '\n' +
+    '╰┈──◯◞ ✿ ' + pie;
 
-const limpiarNombre = (t) => (String(t || 'audio')).replace(/[\\/:*?\"<>|]/g, '').trim().slice(0, 80) || 'audio'
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+const CLIENTE = { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 32, deviceModel: 'Quest 3', osName: 'Android', osVersion: '12', hl: 'es', gl: 'US' };
+const TOPE = 48 * 1024 * 1024;
 
-const extraerLink = (d) => {
-    const c = d?.result?.download_url || d?.resultado?.download_url || d?.data?.download || d?.data?.dl ||
-        d?.result?.download || d?.download || d?.url || ''
-    return typeof c === 'string' && c.startsWith('http') ? c : ''
-}
+const enc = (t) => encodeURIComponent(t);
 
-const descargar = async (url) => {
-    const res = await axios.get(url, {
-        responseType: 'arraybuffer',
-        timeout: TIMEOUT_DESCARGA,
-        maxContentLength: MAX_BYTES,
-        maxBodyLength: MAX_BYTES,
-        headers: { 'User-Agent': 'Mozilla/5.0' }
-    })
-    const buf = Buffer.from(res.data)
-    if (buf.length < MIN_BYTES) throw new Error('archivo muy pequeño')
-    const tipo = String(res.headers['content-type'] || '')
-    if (tipo.includes('text/html') || tipo.includes('application/json')) throw new Error('no es audio')
-    return buf
-}
+const idDe = (e) => {
+    const m = String(e).match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/) || String(e).match(/^([\w-]{11})$/);
+    return m ? m[1] : null;
+};
 
-const pedirAudio = async (api) => {
-    const { data } = await axios.get(api, { timeout: 15000, headers: { 'User-Agent': 'Mozilla/5.0' } })
-    const link = extraerLink(data)
-    if (!link) throw new Error('sin enlace')
-    return descargar(link)
-}
+const aSegundos = (v) => {
+    if (typeof v === 'number') return v;
+    const p = String(v || '').trim().split(':');
+    if (!p.length || p.some((x) => !/^\d+$/.test(x))) return 0;
+    return p.reduce((t, x) => t * 60 + Number(x), 0);
+};
 
-const pedirDorratz = async (videoUrl) => {
-    const api = `https://api.dorratz.com/v1/youtube?url=${encodeURIComponent(videoUrl)}&type=audio&quality=128`
-    const { data } = await axios.get(api, { timeout: 25000, headers: { 'User-Agent': 'Mozilla/5.0' } })
-    if (!data?.ok || !data?.data) throw new Error('dorratz sin resultado')
-    const candidatos = [
-        data.data.proxy ? `https://api.dorratz.com${data.data.proxy}` : '',
-        typeof data.data.download === 'string' ? data.data.download : ''
-    ].filter((l) => l.startsWith('http'))
-    let ultimo = new Error('dorratz sin enlaces')
-    for (const l of candidatos) {
-        try { return await descargar(l) } catch (e) { ultimo = e }
+const mmss = (s) => (s ? Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0') : '—');
+
+const pedirJson = async (url, ms = 25000) => {
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(ms) });
+    if (!res.ok) throw new Error('respondió ' + res.status);
+    return res.json();
+};
+
+const extraerJson = (html, marca) => {
+    const i = html.indexOf(marca);
+    if (i < 0) return null;
+    const ini = html.indexOf('{', i);
+    let prof = 0, fin = -1, enCadena = false, escape = false;
+    for (let k = ini; k < html.length; k++) {
+        const c = html[k];
+        if (escape) { escape = false; continue; }
+        if (c === '\\') { escape = true; continue; }
+        if (c === '"') enCadena = !enCadena;
+        if (enCadena) continue;
+        if (c === '{') prof++;
+        else if (c === '}') { prof--; if (!prof) { fin = k + 1; break; } }
     }
-    throw ultimo
-}
+    if (fin < 0) return null;
+    try { return JSON.parse(html.slice(ini, fin)); } catch { return null; }
+};
 
-const getAudio = async (videoUrl) => {
-    const enc = encodeURIComponent(videoUrl)
-    const apis = [
-        `https://api-gohan-v1.onrender.com/download/ytaudio?url=${enc}&download=true`,
-        `https://api-gohan-v1.onrender.com/download/ytaudio?url=${enc}`,
-        `https://api.delirius.online/download/ytmp3?url=${enc}`,
-        `https://api.ryuzei.xyz/download/ytmp3/v4?url=${enc}&quality=64`,
-        `https://api.starlights.uk/api/download/ytmp3?url=${enc}`
-    ]
-    let ultimo = null
-    for (let intento = 1; intento <= 2; intento++) {
-        const tareas = [...apis.map(pedirAudio), pedirDorratz(videoUrl)]
+const buscar = async (consulta) => {
+    const res = await fetch('https://www.youtube.com/results?hl=es&search_query=' + enc(consulta), {
+        headers: { 'User-Agent': UA, 'Accept-Language': 'es-ES,es;q=0.9' },
+        signal: AbortSignal.timeout(20000)
+    });
+    if (!res.ok) throw new Error('YouTube respondió ' + res.status);
+    const id = ((await res.text()).match(/"videoId":"([\w-]{11})"/) || [])[1];
+    if (!id) throw new Error('no encontré nada con esa búsqueda');
+    return id;
+};
+
+const pagina = async (id) => {
+    const res = await fetch('https://www.youtube.com/watch?v=' + id + '&hl=es', {
+        headers: { 'User-Agent': UA, 'Accept-Language': 'es-ES,es;q=0.9' },
+        signal: AbortSignal.timeout(20000)
+    });
+    if (!res.ok) throw new Error('no pude abrir el video (' + res.status + ')');
+    const d = extraerJson(await res.text(), 'ytInitialPlayerResponse');
+    if (!d) return { det: {}, formatos: [], estado: null };
+    const fs = [...(d?.streamingData?.formats || []), ...(d?.streamingData?.adaptiveFormats || [])].filter((f) => f.url);
+    return { det: d.videoDetails || {}, formatos: fs, estado: d?.playabilityStatus?.status || null };
+};
+
+const porApi = async (id) => {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+        body: JSON.stringify({ context: { client: CLIENTE }, videoId: id, contentCheckOk: true, racyCheckOk: true }),
+        signal: AbortSignal.timeout(15000)
+    });
+    const d = await res.json();
+    const fs = [...(d?.streamingData?.formats || []), ...(d?.streamingData?.adaptiveFormats || [])].filter((f) => f.url);
+    return { det: d?.videoDetails || {}, formatos: fs, estado: d?.playabilityStatus?.status || null };
+};
+
+const RESPALDOS = [
+    {
+        nombre: 'abztech',
+        url: (id) => 'https://api-abztech.zone.id/download/ytmp3?url=' + enc('https://youtu.be/' + id),
+        sacar: (d) => ({ link: d.downloadUrl || d.url || d?.download?.downloadUrl, titulo: d.title, ext: '.mp3', calidad: d?.download?.format || 'mp3' })
+    },
+    {
+        nombre: 'ryuzei',
+        url: (id) => 'https://api.ryuzei.xyz/download/ytmp3/v2?url=' + enc('https://youtu.be/' + id),
+        sacar: (d) => ({ link: d?.data?.download, titulo: d?.data?.title, canal: d?.data?.author, dur: aSegundos(d?.data?.duration), ext: '.mp3', calidad: d?.data?.quality })
+    },
+    {
+        nombre: 'delirius',
+        url: (id) => 'https://api.delirius.online/download/ytmp3?url=' + enc('https://youtu.be/' + id),
+        sacar: (d) => ({ link: d?.data?.download || d?.data?.url, titulo: d?.data?.title, ext: '.mp3', calidad: 'mp3' })
+    }
+];
+
+const revisar = (buf) => {
+    if (buf.length > TOPE) throw new Error('el audio pasa de ' + Math.round(TOPE / 1048576) + ' MB');
+    if (buf.length < 20000) throw new Error('llegó un archivo vacío');
+    return buf;
+};
+
+const rango = async (url, desde, hasta, intentos = 3) => {
+    for (let i = 1; i <= intentos; i++) {
         try {
-            return await Promise.any(tareas)
-        } catch (err) {
-            ultimo = err
-        }
+            const res = await fetch(url, { headers: { 'User-Agent': UA, Range: 'bytes=' + desde + '-' + hasta }, signal: AbortSignal.timeout(60000) });
+            if (res.status === 206) return { sigue: true, buf: Buffer.from(await res.arrayBuffer()) };
+            if (res.status === 200) return { sigue: false, buf: Buffer.from(await res.arrayBuffer()) };
+            throw new Error('la descarga falló (' + res.status + ')');
+        } catch (e) { if (i === intentos) throw e; }
     }
-    const primerError = ultimo?.errors?.[0]?.message
-    throw new Error(`todas las APIs fallaron${primerError ? ': ' + primerError : ''}`)
+};
+
+const bajar = async (url) => {
+    let total = 0;
+    try {
+        const sonda = await fetch(url, { headers: { 'User-Agent': UA, Range: 'bytes=0-0' }, signal: AbortSignal.timeout(25000) });
+        if (sonda.status === 200) return revisar(Buffer.from(await sonda.arrayBuffer()));
+        const cr = sonda.headers.get('content-range');
+        if (cr) total = Number(String(cr).split('/')[1]) || 0;
+    } catch {}
+    if (!total) {
+        const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(180000) });
+        if (!res.ok) throw new Error('la descarga falló (' + res.status + ')');
+        return revisar(Buffer.from(await res.arrayBuffer()));
+    }
+    if (total > TOPE) throw new Error('el archivo pasa de ' + Math.round(TOPE / 1048576) + ' MB, probá algo más corto');
+    const trozos = Math.min(8, Math.max(2, Math.ceil(total / (4 * 1048576))));
+    const tam = Math.ceil(total / trozos);
+    const partes = await Promise.all(Array.from({ length: trozos }, (_, i) => rango(url, i * tam, Math.min(total - 1, (i + 1) * tam - 1))));
+    if (partes.some((p) => !p.sigue)) return revisar(partes[0].buf);
+    return revisar(Buffer.concat(partes.map((p) => p.buf)));
+};
+
+const miniatura = async (id) => {
+    for (const nombre of ['hqdefault', 'mqdefault']) {
+        try {
+            const res = await fetch('https://i.ytimg.com/vi/' + id + '/' + nombre + '.jpg', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+            if (res.ok) return Buffer.from(await res.arrayBuffer());
+        } catch {}
+    }
+    return null;
+};
+
+const elegirAudio = (formatos) => {
+    const m4a = formatos.filter((f) => (f.mimeType || '').startsWith('audio/mp4')).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+    if (m4a) return m4a;
+    return formatos.filter((f) => (f.mimeType || '').startsWith('audio/')).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0] || null;
+};
+
+const conseguir = async (id) => {
+    let det = {};
+    let motivo = 'YouTube no entregó el enlace de descarga';
+    for (const intento of [porApi, pagina]) {
+        try {
+            const r = await intento(id);
+            det = r.det?.title ? r.det : det;
+            const audio = elegirAudio(r.formatos);
+            if (audio) {
+                const buf = await bajar(audio.url);
+                const ext = (audio.mimeType || '').includes('webm') ? '.webm' : '.m4a';
+                return { buf, ext, det, fuente: 'YouTube', calidad: Math.round((audio.bitrate || 0) / 1000) + ' kbps' };
+            }
+            if (r.estado === 'LOGIN_REQUIRED') motivo = 'YouTube pidió iniciar sesión desde esta IP';
+        } catch (e) { motivo = e?.message || motivo; }
+    }
+    for (const r of RESPALDOS) {
+        try {
+            const d = await pedirJson(r.url(id));
+            const dato = r.sacar(d);
+            if (!dato?.link) continue;
+            const buf = await bajar(dato.link);
+            return {
+                buf,
+                ext: dato.ext,
+                det: { title: det.title || dato.titulo, author: det.author || dato.canal, lengthSeconds: det.lengthSeconds || dato.dur },
+                fuente: r.nombre,
+                calidad: dato.calidad || 'mp3'
+            };
+        } catch {}
+    }
+    throw new Error(motivo + ' (y los respaldos tampoco contestaron)');
+};
+
+const handler = async (m, { text, conn, command, usedPrefix }) => {
+    const p = usedPrefix || '.';
+    const responder = (payload) => conn.sendMessage(m.chat, payload, { quoted: m });
+    const consulta = String(text || '').trim();
+
+    if (!consulta) {
+        return responder({ text: caja('PLAY', [
+            `*Uso* › ${p}${command} <link o nombre>`,
+            `*Ejemplo* › ${p}${command} coldplay - yellow`,
+            '> Sale en mp3, sin API key ♡'
+        ]) });
+    }
+
+    try {
+        const id = idDe(consulta) || (await buscar(consulta));
+        const { buf, ext, det, fuente, calidad } = await conseguir(id);
+        const titulo = det?.title || 'audio';
+        const canal = det?.author || '—';
+        const dur = mmss(aSegundos(det?.lengthSeconds));
+
+        if (process.env.AKAME_TEST === '1') {
+            return responder({ text: caja('PLAY · OK', [
+                '*' + titulo + '*',
+                '👤 ' + canal + ' · ⏱️ ' + dur,
+                '🎧 ' + calidad + ' · 📦 ' + (buf.length / 1048576).toFixed(1) + ' MB',
+                '> vía ' + fuente + ' ♡'
+            ]) });
+        }
+
+        const ficha = caja('PLAY', [
+            '*' + titulo + '*',
+            '👤 ' + canal + ' · ⏱️ ' + dur,
+            '📦 ' + (buf.length / 1048576).toFixed(1) + ' MB · 🗂️ ' + ext,
+            '> vía ' + fuente + ' ♡'
+        ]);
+        const foto = await miniatura(id);
+        if (foto) await responder({ image: foto, caption: ficha });
+        else await responder({ text: ficha });
+
+        return responder({
+            audio: buf,
+            mimetype: ext === '.webm' ? 'audio/webm' : (ext === '.mp3' ? 'audio/mpeg' : 'audio/mp4'),
+            fileName: titulo.replace(/[\\/:*?"<>|]/g, '').slice(0, 70) + ext,
+            ptt: false
+        });
+    } catch (e) {
+        return responder({ text: caja('NO PUDE', [
+            '› ' + (e?.message || 'algo salió mal'),
+            '> Probá con otro link ♡'
+        ]) });
+    }
 }
 
-let handler = async (m, { conn, text, usedPrefix, command }) => {
-if (!global.db.data.chats[m.chat]?.fDescargas && m.isGroup) {
-return conn.sendMessage(m.chat, { text: `*« 🐲 »*  Los comandos de *[ descargas ]* estan desactivados...` }, { quoted: m })
-}
-
-const query = text?.trim()
-if (!query) return conn.sendMessage(m.chat, { text: `ꕤ Ingresa nombre o link\n*${usedPrefix + command}* Ozuna Una Aventura` }, { quoted: m })
-
-try {
-await m.react('🎧')
-
-let video
-if (/^(?:https?:\/\/)?(?:www\.|m\.|music\.)?youtu\.?be/.test(query)) {
-  const videoId = query.match(/(?:youtu\.be\/|youtube\.com(?:\/embed\/|\/v\/|\/watch\?v=|\/watch\?.+&v=))([^&\n?#]+)/)?.[1]
-  const search = await yts({ videoId })
-  video = search.videos?.[0] || search
-} else {
-  const search = await yts(query)
-  video = search.videos?.[0]
-}
-
-if (!video) {
-  await m.react('❌')
-  return conn.sendMessage(m.chat, { text: `❌ No encontré resultados para *${query}*` }, { quoted: m })
-}
-if (!video.seconds) {
-  await m.react('❌')
-  return conn.sendMessage(m.chat, { text: `❌ *${video.title}* es un directo (en vivo) y no se puede descargar. Busca otra versión.` }, { quoted: m })
-}
-
-const videoUrl = `https://youtu.be/${video.videoId}`
-const titulo = limpiarNombre(video.title)
-
-const audio = await getAudio(videoUrl)
-
-const mb = (audio.length / (1024 * 1024)).toFixed(2)
-await conn.sendMessage(m.chat, {
-  image: { url: video.thumbnail },
-  caption: `*「✦」 ¡Descargando!*\n\n> ❀ Título » *${video.title}*\n\n> ✐ Canal » *${video.author?.name || 'Desconocido'}*\n> ⴵ Duración » *${video.timestamp || '?'}*\n> ❒ Tamaño » *${mb}MB*\n> 🜸 Link » _${videoUrl}_`
-}, { quoted: m }).catch(() => null)
-
-if (audio.length > DOC_BYTES) {
-  await conn.sendMessage(m.chat, { document: audio, mimetype: 'audio/mpeg', fileName: `${titulo}.mp3` }, { quoted: m })
-} else {
-  await conn.sendMessage(m.chat, { audio: audio, mimetype: 'audio/mpeg', fileName: `${titulo}.mp3`, ptt: false }, { quoted: m })
-}
-
-await m.react('✅')
-
-} catch (e) {
-console.log('[PLAY ERROR]', e?.message)
-await m.react('❌')
-await conn.sendMessage(m.chat, { text: `❌ Error al descargar, intenta de nuevo` }, { quoted: m })
-}
-}
-
-handler.command = ['play', 'play2', 'ytplay', 'audio']
-handler.tags = ["descargas"]
+handler.command = ['play', 'playaudio', 'musica']
+handler.tags = ['descargas']
 export default handler
