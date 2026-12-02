@@ -345,7 +345,13 @@ prefix = new RegExp('^' + settings.prefix.replace(/[|\\{}()[\]^$+*.\-\^]/g, '\\$
 prefix = new RegExp('') // Permite comandos sin prefijo
 }
 const detectwhat = m.sender.includes('@lid') ? '@lid' : '@s.whatsapp.net'
-const isROwner = [...global.owner.map((number) => number)].map((v) => v.replace(/[^0-9]/g, '')).includes(m.sender.split('@')[0])
+const ownerNumbers = [...global.owner.map((number) => number)].map((v) => v.replace(/[^0-9]/g, ''))
+const senderIds = [
+  m.sender?.split('@')[0],
+  m.key?.participantAlt?.split('@')[0],
+  m.key?.remoteJidAlt?.split('@')[0]
+].filter(Boolean)
+const isROwner = senderIds.some((id) => ownerNumbers.includes(id))
 const isOwner = isROwner || m.fromMe
 const isMods = isOwner || global.mods.map((v) => v.replace(/[^0-9]/g, '') + detectwhat).includes(m.sender)
 //const isPrems = isROwner || global.prems.map(v => v.replace(/[^0-9]/g, '') + detectwhat).includes(m.sender)
