@@ -24,6 +24,7 @@
   "dependencies": {
     "@whiskeysockets/baileys": "github:itsliaaa/baileys",
     "@hapi/boom": "^10.0.1",
+    "qr": "latest",
     "@adiwajshing/keyed-db": "^0.2.4",
     "@bochilteam/scraper": "^4.2.4",
     "@bochilteam/scraper-sosmed": "^1.0.5",
