@@ -1,4 +1,5 @@
 import fetch from 'node-fetch'
+import axios from 'axios'
 
 let handler = async (m, { conn, usedPrefix, command, args }) => {
 if (!global.db.data.chats[m.chat]?.fDescargas && m.isGroup) {
@@ -8,7 +9,7 @@ return conn.sendMessage(m.chat, { text: `📍  Los comandos de *[ descargas ]* e
 try {
 if (!args[0]) return conn.sendMessage(m.chat, { text: `ᗢ Proporcione un enlace de Facebook.\n\n\t⚶ Por ejemplo:\n*${usedPrefix + command}* https://www.facebook.com/xxx` }, { quoted: m })
 const url = args[0]
-if (!url.match(/facebook\.com|fb\.watch|fb\.gg/)) return conn.sendMessage(m.chat, { text: `El enlace ingresado no es valido.` }, { quoted: m })
+if (!url.match(/facebook\.com|fb\.com|fb\.watch|fb\.gg|m\.facebook\.com/i)) return conn.sendMessage(m.chat, { text: `El enlace ingresado no es valido.` }, { quoted: m })
 await m.react("⏰")
 
 // API DELIRIUS - ya puesta
@@ -31,10 +32,12 @@ if (!data.status) throw new Error('📍 La API no respondió correctamente')
 let videoUrl = null
 let videoTitle = 'Video de Facebook'
 
-if (data.list && Array.isArray(data.list) && data.list.length > 0) {
-  // Busca el de mejor calidad (720p HD primero, si no el primero)
-  let best = data.list.find(v => v.quality?.includes('720')) || data.list.find(v => v.quality?.includes('HD')) || data.list[0]
-  videoUrl = best?.url
+const list = data.list || data.urls || (Array.isArray(data.data) ? data.data : null)
+if (list && Array.isArray(list) && list.length > 0) {
+  let best = list.find(v => v.quality?.includes('720') || v.hd) || list.find(v => v.quality?.includes('HD')) || list[0]
+  videoUrl = best?.url || best?.hd || best?.sd
+} else if (data.data?.hd || data.data?.sd || data.data?.url) {
+  videoUrl = data.data.hd || data.data.sd || data.data.url
 } else if (data.result?.url) {
   videoUrl = data.result.url
 } else if (data.url) {
@@ -43,7 +46,14 @@ if (data.list && Array.isArray(data.list) && data.list.length > 0) {
 
 if (!videoUrl) throw new Error('📍 No se encontró URL del video en la respuesta')
 
-await conn.sendMessage(m.chat, { video: { url: videoUrl }, caption: `${botname}\n> ${textbot}` }, { quoted: m })
+const videoRes = await axios.get(videoUrl, {
+  responseType: 'arraybuffer',
+  timeout: 60000,
+  headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' }
+})
+const videoBuffer = Buffer.from(videoRes.data)
+
+await conn.sendMessage(m.chat, { video: videoBuffer, caption: `${botname}\n> ${textbot}` }, { quoted: m })
 await m.react('✅')
 } catch (error) {
 console.error('Error FB:', error)
