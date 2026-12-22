@@ -49,7 +49,12 @@ return m.messageStubParameters.map(param => resolveLidToJid(param));
 
 let whoRaw = m.messageStubParameters[0];
 let who = resolveLidToJid(whoRaw);
-let userName = await getUserName(conn, who);
+let participant = groupMetadata?.participants?.find(p => p.id === whoRaw || p.lid === whoRaw || p.id === who);
+let userName = participant?.notify || participant?.name || global.db.data.users?.[who]?.name || global.db.data.users?.[whoRaw]?.name || (await getUserName(conn, who));
+if (/^\d+$/.test(userName) && who !== whoRaw) {
+  let altName = await conn.getName(who).catch(() => '');
+  if (altName && !/^\d+$/.test(altName)) userName = altName;
+}
 
 let total = groupMetadata.participants.length;
 
