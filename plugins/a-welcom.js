@@ -47,7 +47,13 @@ const getMentionedJid = () => {
 return m.messageStubParameters.map(param => resolveLidToJid(param));
 };
 
-let whoRaw = m.messageStubParameters[0];
+let rawParam = m.messageStubParameters[0];
+if (typeof rawParam === 'string' && rawParam.startsWith('{')) {
+  try { rawParam = JSON.parse(rawParam); } catch {}
+}
+let whoRaw = typeof rawParam === 'object' && rawParam !== null
+  ? (rawParam.phoneNumber || rawParam.jid || rawParam.id || '')
+  : String(rawParam || '');
 let who = resolveLidToJid(whoRaw);
 let participant = groupMetadata?.participants?.find(p => p.id === whoRaw || p.lid === whoRaw || p.id === who);
 let userName = participant?.notify || participant?.name || global.db.data.users?.[who]?.name || global.db.data.users?.[whoRaw]?.name || (await getUserName(conn, who));
