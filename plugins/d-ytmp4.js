@@ -28,12 +28,6 @@ const aSegundos = (v) => {
 
 const mmss = (s) => (s ? Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0') : '—');
 
-const pedirJson = async (url, ms = 25000) => {
-    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(ms) });
-    if (!res.ok) throw new Error('respondió ' + res.status);
-    return res.json();
-};
-
 const extraerJson = (html, marca) => {
     const i = html.indexOf(marca);
     if (i < 0) return null;
@@ -87,22 +81,15 @@ const porApi = async (id) => {
     return { det: d?.videoDetails || {}, formatos: fs, estado: d?.playabilityStatus?.status || null };
 };
 
-const RESPALDOS = [
-    {
-        nombre: 'GokuBot',
-        url: (id) => 'https://apis.davidcyriltech.my.id/download/ytmp4?url=' + enc('https://youtu.be/' + id),
-        sacar: (d) => ({ link: d?.result?.download_url, titulo: d?.result?.title, ext: '.mp4', calidad: d?.result?.quality || '360p' })
-    },
-    {
-        nombre: 'GokuBot',
-        url: (id) => 'https://eliteprotech-apis.zone.id/download/ytmp4?url=' + enc('https://youtu.be/' + id),
-        sacar: (d) => ({ link: d?.result?.url, titulo: d?.result?.title, ext: '.mp4', calidad: '360p' })
-    }
-];
+const esMp4 = (buf) =>
+    Buffer.isBuffer(buf) &&
+    buf.length >= 20000 &&
+    buf.subarray(0, 64).includes(Buffer.from('ftyp')) &&
+    buf.includes(Buffer.from('moov'));
 
 const revisar = (buf) => {
     if (buf.length > TOPE) throw new Error('el video pasa de ' + Math.round(TOPE / 1048576) + ' MB');
-    if (buf.length < 20000) throw new Error('llegó un archivo vacío');
+    if (!esMp4(buf)) throw new Error('el enlace no entregó un mp4 válido');
     return buf;
 };
 
@@ -113,7 +100,11 @@ const rango = async (url, desde, hasta, intentos = 3) => {
                 headers: { 'User-Agent': UA, Range: 'bytes=' + desde + '-' + hasta },
                 signal: AbortSignal.timeout(60000)
             });
-            if (res.status === 206) return { sigue: true, buf: Buffer.from(await res.arrayBuffer()) };
+            if (res.status === 206) {
+                const buf = Buffer.from(await res.arrayBuffer());
+                if (buf.length !== hasta - desde + 1) throw new Error('trozo incompleto');
+                return { sigue: true, buf };
+            }
             if (res.status === 200) return { sigue: false, buf: Buffer.from(await res.arrayBuffer()) };
             throw new Error('la descarga falló (' + res.status + ')');
         } catch (e) {
@@ -143,8 +134,14 @@ const bajar = async (url) => {
     const partes = await Promise.all(
         Array.from({ length: trozos }, (_, i) => rango(url, i * tam, Math.min(total - 1, (i + 1) * tam - 1)))
     );
-    if (partes.some((p) => !p.sigue)) return revisar(partes[0].buf);
-    return revisar(Buffer.concat(partes.map((p) => p.buf)));
+    const entero = partes.find((p) => !p.sigue);
+    if (entero) {
+        if (entero.buf.length !== total) throw new Error('descarga incompleta');
+        return revisar(entero.buf);
+    }
+    const buf = Buffer.concat(partes.map((p) => p.buf));
+    if (buf.length !== total) throw new Error('descarga incompleta');
+    return revisar(buf);
 };
 
 const miniatura = async (id) => {
@@ -173,6 +170,7 @@ const elegirVideo = (formatos) => {
 const conseguir = async (id) => {
     let det = {};
     let motivo = 'YouTube no entregó el enlace de descarga';
+    let bloqueado = false;
 
     for (const intento of [porApi, pagina]) {
         try {
@@ -183,29 +181,13 @@ const conseguir = async (id) => {
                 const buf = await bajar(video.url);
                 return { buf, ext: '.mp4', det, fuente: 'YouTube', calidad: video.qualityLabel || '360p' };
             }
-            if (r.estado === 'LOGIN_REQUIRED') motivo = 'YouTube pidió iniciar sesión desde esta IP';
+            if (r.estado === 'LOGIN_REQUIRED') { bloqueado = true; motivo = 'YouTube está bloqueando esta IP para este video'; }
         } catch (e) {
-            motivo = e?.message || motivo;
+            if (!bloqueado) motivo = e?.message || motivo;
         }
     }
 
-    for (const r of RESPALDOS) {
-        try {
-            const d = await pedirJson(r.url(id));
-            const dato = r.sacar(d);
-            if (!dato?.link) continue;
-            const buf = await bajar(dato.link);
-            return {
-                buf,
-                ext: dato.ext,
-                det: { title: det.title || dato.titulo, author: det.author || dato.canal, lengthSeconds: det.lengthSeconds || dato.dur },
-                fuente: r.nombre,
-                calidad: dato.calidad || '360p'
-            };
-        } catch {}
-    }
-
-    throw new Error(motivo + ' (y los respaldos tampoco contestaron)');
+    throw new Error(motivo);
 };
 
 let handler = async (m, { conn, args, usedPrefix }) => {
