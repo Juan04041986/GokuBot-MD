@@ -161,6 +161,20 @@ const elegirAudio = (formatos) => {
 };
 
 const conseguir = async (id) => {
+    try {
+        const d = await pedirJson('https://gus-api-sioo.onrender.com/v1/play?q=' + enc('https://youtu.be/' + id), 35000);
+        const link = d?.result?.url || d?.result?.downloads?.[0];
+        if (d?.status && link) {
+            const buf = await bajar(link);
+            return {
+                buf,
+                ext: '.' + (d.result.extension || 'mp3'),
+                det: { title: d.result.title, author: d.result.author, lengthSeconds: d.result.seconds },
+                fuente: 'Gus API',
+                calidad: 'mp3'
+            };
+        }
+    } catch {}
     let det = {};
     let motivo = 'YouTube no entregó el enlace de descarga';
     for (const intento of [porApi, pagina]) {
