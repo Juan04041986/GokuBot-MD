@@ -8,9 +8,16 @@ if (!text) return conn.sendMessage(m.chat, { text: `ᗢ Proporcione un enlace de
 if (!/^(https?:\/\/)?(www\.)?(open\.spotify\.com)\//i.test(text)) return conn.sendMessage(m.chat, { text: `El enlace ingresado no es valido.` }, { quoted: m })
 try {
 await m.react("⏰")
-const res = await fetch(`https://api.delirius.online/download/spotifydl?url=${encodeURIComponent(text)}`)
+const res = await fetch(`https://gus-api-sioo.onrender.com/v1/spotify?url=${encodeURIComponent(text)}`)
 const json = await res.json()
-const toru = json.data
+const r = json.result
+const toru = r ? {
+  title: r.title,
+  author: r.author,
+  duration: r.seconds,
+  image: r.thumbnail,
+  download: r.url || r.downloads?.[0]
+} : null
 if (!toru || !toru.download) throw new Error('No se pudo obtener el audio de Spotify.')
 
 let mensaje = `· ┄ · ⊸ 𔓕 *Spotify  :  Download*

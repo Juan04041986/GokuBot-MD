@@ -29,13 +29,20 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     }
 
     const dlRes = await axios.get(
-      `https://api.delirius.online/download/spotifydl?url=${encodeURIComponent(spotifyUrl)}`,
+      `https://gus-api-sioo.onrender.com/v1/spotify?url=${encodeURIComponent(spotifyUrl)}`,
       { timeout: 30000 }
     )
-    const track = dlRes.data?.data
-    if (!track || !track.download) {
+    const r = dlRes.data?.result
+    const downloadUrl = r?.url || r?.downloads?.[0]
+    if (!dlRes.data?.status || !downloadUrl) {
       await m.react('❌')
       return conn.sendMessage(m.chat, { text: '❌ No se pudo descargar el audio de Spotify.' }, { quoted: m })
+    }
+    const track = {
+      title: r.title,
+      author: r.author,
+      image: r.thumbnail,
+      download: downloadUrl
     }
 
     const audioRes = await axios.get(track.download, {
