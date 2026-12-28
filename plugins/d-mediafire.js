@@ -1,42 +1,80 @@
-import fetch from 'node-fetch'
+// .mediafire <url> — descarga archivos de MediaFire.
 
-let handler = async (m, {conn, args, usedPrefix, command}) => {
-if (!global.db.data.chats[m.chat].fDescargas && m.isGroup) {
-return conn.sendMessage(m.chat, { text: `📍  Los comandos de *[ descargas ]* estan desactivados...` }, { quoted: m })
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+
+let handler = async (m, { conn, args, usedPrefix, command }) => {
+  const url = String(args?.[0] || '').trim()
+  if (!url) {
+    return conn.sendMessage(
+      m.chat,
+      { text: `📦 Ingresa un enlace de MediaFire.\n\n⚶ Ejemplo:\n*${usedPrefix + command}* https://www.mediafire.com/file/xxxxx` },
+      { quoted: m }
+    )
+  }
+
+  if (!/mediafire\.com/i.test(url)) {
+    return conn.sendMessage(m.chat, { text: '❌ El enlace ingresado no es de MediaFire.' }, { quoted: m })
+  }
+
+  if (/mediafire\.com\/folder\//i.test(url)) {
+    return conn.sendMessage(m.chat, { text: '❌ No se admiten enlaces de carpetas de MediaFire.' }, { quoted: m })
+  }
+
+  try {
+    await m.react('⏰')
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, 'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8' },
+      signal: AbortSignal.timeout(20000),
+      redirect: 'follow'
+    })
+    if (!res.ok) throw new Error(`MediaFire respondió ${res.status}`)
+
+    const html = await res.text()
+    if (/enter password|password protected|this file is password/i.test(html)) {
+      await m.react('❌')
+      return conn.sendMessage(m.chat, { text: '❌ Este archivo de MediaFire tiene contraseña.' }, { quoted: m })
+    }
+
+    const directUrl =
+      html.match(/href="(https:\/\/download\d*\.mediafire\.com\/[^"]+)"/i)?.[1] ||
+      html.match(/id="downloadButton"[^>]*href="([^"]+)"/i)?.[1] ||
+      html.match(/aria-label="Download file"[^>]*href="([^"]+)"/i)?.[1]
+
+    if (!directUrl) throw new Error('No se encontró el enlace directo de descarga.')
+
+    const filename =
+      html.match(/<div class="dl-btn-label"[^>]*title="([^"]+)"/i)?.[1]?.trim() ||
+      decodeURIComponent(directUrl.split('/').pop()?.split('?')[0] || 'archivo')
+
+    const size =
+      html.match(/Download\s*\(([^)]+)\)/i)?.[1]?.trim() ||
+      html.match(/File size:\s*<span>([^<]+)<\/span>/i)?.[1]?.trim() ||
+      'Desconocido'
+
+    const caption =
+      `📦 *MediaFire*\n` +
+      `📄 *Archivo:* ${filename}\n` +
+      `⚖️ *Tamaño:* ${size}`
+
+    await conn.sendMessage(
+      m.chat,
+      {
+        document: { url: directUrl },
+        fileName: filename,
+        mimetype: 'application/octet-stream',
+        caption
+      },
+      { quoted: m }
+    )
+    await m.react('✅')
+  } catch (e) {
+    await m.react('❌')
+    await conn.sendMessage(m.chat, { text: `❌ Error: ${e.message}` }, { quoted: m })
+  }
 }
 
-let infoXd = `ᗢ Proporcione un enlace de Mediafire.\n\n\t⚶ Por ejemplo:\n*${usedPrefix + command}* https://www.mediafire.com/xxxx/xxxx`
-if (!args[0]) return conn.sendMessage(m.chat, { text: infoXd }, { quoted: m })
-const url = args[0]
-if (!/^https?:\/\/(www\.)?mediafire\.com/i.test(url)) return conn.sendMessage(m.chat, { text: `El enlace ingresado no es válido.` }, { quoted: m })
-await m.react('⏰')
-try {
-const api = `https://api.delirius.store/download/mediafire?url=${encodeURIComponent(url)}`
-const res = await fetch(api)
-if (!res.ok) throw new Error(`Error de la API: ${res.status} ${res.statusText}`)
-const json = await res.json()
-const data = json?.data || json?.result || json
-const fileUrl = data?.url || data?.link || data?.download || data?.dl || data?.download_url
-const fileTitle = data?.title || data?.filename || data?.name || 'archivo'
-const fileSize = data?.size || data?.filesize || 'Desconocido'
-const fileMime = data?.mime || data?.mimetype || 'application/octet-stream'
-const thumbBot = Buffer.from(await (await fetch(`${global.toruImg}`)).arrayBuffer())
-if (!fileUrl) throw new Error('[ !fileUrl ] error en la descarga...')
-const caption = `· ┄ · ⊸ 𔓕 *Mediafire  :  Download*
+handler.help = ['mediafire', 'mf']
+handler.tags = ['descargas']
+handler.command = ['mediafire', 'mf', 'mfdl']
 
-\t＃ *Titulo* : ${fileTitle}
-\t＃ *Tamaño* : ${fileSize}
-\t＃ *Paquete* : ${fileMime}
-
-> ${textbot}`.trim()
-const thumb = Buffer.from(await (await fetch(`https://files.catbox.moe/293guw.jpg`)).arrayBuffer())
-await conn.sendMessage(m.chat, { text: caption, mentions: [m.sender], contextInfo: { externalAdReply: { title: "⧿ Mediafire : Download ⧿", body: botname, thumbnail: thumb, sourceUrl: null, mediaType: 1, renderLargerThumbnail: false }}}, { quoted: m })
-conn.sendFile(m.chat, fileUrl, fileTitle, `${botname}\n> ${textbot}`, m, null, {mimetype: fileMime, asDocument: true})
-await m.react('✅')
-} catch (e) {
-await conn.sendMessage(m.chat, { text: `${e.message}` }, { quoted: m })
-}
-}
-
-handler.command = ["mf", "mfire", "mediafire"]
 export default handler
