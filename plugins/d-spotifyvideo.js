@@ -6,19 +6,17 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
   if (!url) {
     return conn.sendMessage(
       m.chat,
-      { text: `🎬 Proporciona un enlace de Spotify.\n\n⚶ Ejemplo:\n*${usedPrefix + command}* https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC` },
+      { text: `🎬 Proporciona el nombre de una canción o un enlace de Spotify.\n\n⚶ Ejemplo:\n*${usedPrefix + command}* Never Gonna Give You Up` },
       { quoted: m }
     )
   }
 
-  if (!/^(https?:\/\/)?(www\.)?open\.spotify\.com\//i.test(url)) {
-    return conn.sendMessage(m.chat, { text: '❌ El enlace ingresado no es válido de Spotify.' }, { quoted: m })
-  }
-
   try {
     await m.react('⏰')
+    const isLink = /^(https?:\/\/)?(www\.)?open\.spotify\.com\//i.test(url)
+    const param = isLink ? `url=${encodeURIComponent(url)}` : `q=${encodeURIComponent(url)}`
     const { data } = await axios.get(
-      `https://gus-api-sioo.onrender.com/v1/spotifyvideo?url=${encodeURIComponent(url)}`,
+      `https://gus-api-sioo.onrender.com/v1/spotifyvideo?${param}`,
       { timeout: 30000 }
     )
 
