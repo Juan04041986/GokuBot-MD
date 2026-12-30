@@ -19,7 +19,11 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
     )
 
     const r = data?.result
-    const videoUrl = r?.url || r?.downloads?.[0]
+    const dl360 = Array.isArray(r?.downloads)
+      ? r.downloads.find((d) => String(d?.quality || '').includes('360')) || r.downloads[0]
+      : null
+    const videoUrl = dl360?.url || (typeof r?.downloads?.[0] === 'string' ? r.downloads[0] : null) || r?.url
+    const calidad = dl360?.quality || '360p'
     if (!data?.status || !videoUrl) {
       await m.react('❌')
       return conn.sendMessage(m.chat, { text: '❌ No se pudo obtener el video de YouTube.' }, { quoted: m })
@@ -44,7 +48,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
       `🎬 *${r.title || 'YouTube Video'}*\n` +
       `👤 *Autor:* ${r.author || 'Desconocido'}\n` +
       `⏱️ *Duración:* ${r.duration || '—'}\n` +
-      `📺 *Calidad:* ${r.quality || '360p'}\n` +
+      `📺 *Calidad:* ${calidad}\n` +
       `⚡ *Proveedor:* Gus API`
 
     await conn.sendMessage(
