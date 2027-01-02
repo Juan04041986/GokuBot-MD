@@ -5,8 +5,11 @@ if (!m.text || !global.prefix.test(m.text)) return
 const usedPrefix = global.prefix.exec(m.text)[0]
 const command = m.text.slice(usedPrefix.length).trim().split(' ')[0].toLowerCase()
 if (!command || command === 'bot') return
-const thumbRes = await fetch("https://files.catbox.moe/ntt86y.jpg")
-const thumbBuffer = await thumbRes.buffer()
+let thumbBuffer = null
+try {
+  const thumbRes = await fetch("https://files.catbox.moe/ntt86y.jpg", { signal: AbortSignal.timeout(5000) })
+  if (thumbRes.ok) thumbBuffer = await thumbRes.buffer()
+} catch {}
 const similarity = (a, b) => {
 let matches = 0
 for (let i = 0; i < Math.min(a.length, b.length); i++) {
