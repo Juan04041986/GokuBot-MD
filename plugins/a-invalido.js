@@ -7,7 +7,7 @@ const command = m.text.slice(usedPrefix.length).trim().split(' ')[0].toLowerCase
 if (!command || command === 'bot') return
 let thumbBuffer = null
 try {
-  const thumbRes = await fetch("https://files.catbox.moe/ntt86y.jpg", { signal: AbortSignal.timeout(5000) })
+  const thumbRes = await fetch("https://d0mwa043ankuvadx.public.blob.vercel-storage.com/nyx/qPLym-c.jpg", { signal: AbortSignal.timeout(5000) })
   if (thumbRes.ok) thumbBuffer = await thumbRes.buffer()
 } catch {}
 const similarity = (a, b) => {
