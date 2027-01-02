@@ -59,14 +59,7 @@ handler.before = async function (m, {conn, isAdmin, isBotAdmin, isOwner}) {
             
             // Eliminar solo el mensaje
             try {
-                await conn.sendMessage(m.chat, {
-                    delete: {
-                        remoteJid: m.chat,
-                        fromMe: false,
-                        id: m.key.id,
-                        participant: sender
-                    }
-                })
+                await conn.sendMessage(m.chat, { delete: m.key })
             } catch (e) {
                 console.log('Error al eliminar mensaje:', e)
             }
@@ -85,14 +78,7 @@ handler.before = async function (m, {conn, isAdmin, isBotAdmin, isOwner}) {
             
             // Eliminar el mensaje
             try {
-                await conn.sendMessage(m.chat, {
-                    delete: {
-                        remoteJid: m.chat,
-                        fromMe: false,
-                        id: m.key.id,
-                        participant: sender
-                    }
-                })
+                await conn.sendMessage(m.chat, { delete: m.key })
             } catch (e) {
                 console.log('Error al eliminar mensaje:', e)
             }
